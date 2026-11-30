@@ -62,13 +62,7 @@ Run `npm test` to check the local notebook API and sample streamed AI responses.
 
 ## Google Drive sync
 
-On each Docker host, connect the same Google account once. From the repository run:
-
-```sh
-docker compose exec lecture-desk rclone config
-```
-
-Create a new remote named **lecture**, select **Google Drive**, leave the client ID and secret blank to use rclone's client, and choose the **drive.file** scope (files created by this app). Skip advanced configuration. For a container, choose **No** when asked whether to use a browser automatically. Follow rclone's printed authorization command on a computer with a browser and rclone installed, then paste its result into the waiting terminal. Select your personal Drive and save the remote. [Headless authorization guide](https://rclone.org/remote_setup/).
+In Docker, select **Google Drive sync → Connect Google Drive → Open Google sign-in**. Approve access and return to the app. Wait for **Google Drive connected**. Repeat once on each computer using the same Google account. Compose reserves host loopback port 53682 for the browser callback. Existing connections still work. For a direct install, run `rclone config` and create a Google Drive remote named `lecture` with the `drive.file` scope.
 
 In Lecture Desk, open **Google Drive sync**. Push from the device holding your notebooks first. Pull on the next device before editing and push again before switching. Use one writer at a time. Diverging local edits require manual recovery. Drive holds one current notebook snapshot and content-addressed attachments in the Lecture Desk folder. Removing a source from the notebook drops it from the next snapshot; older attachment blobs may remain in Drive.
 

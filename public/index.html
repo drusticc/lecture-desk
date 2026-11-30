@@ -79,7 +79,8 @@
   <dialog id="drive-dialog">
     <div class="dialog-header"><h2>Google Drive sync</h2><button data-close aria-label="Close sync">×</button></div>
     <p>Pull before editing on a different device. Push when you finish.</p>
-    <p><a href="https://github.com/drusticc/lecture-desk#google-drive-sync" target="_blank" rel="noreferrer">Connect Google Drive on this device</a></p>
+    <p><button id="drive-connect" type="button">Connect Google Drive</button></p>
+    <p><a id="drive-signin" target="_blank" rel="noreferrer" hidden>Open Google sign-in</a></p>
     <label><input id="drive-compress" type="checkbox"> Compress recordings for upload (32 kbps mono)</label>
     <p id="drive-status" role="status"></p>
     <footer><button id="drive-pull">Pull from Drive</button><button class="primary" id="drive-push">Push to Drive</button></footer>

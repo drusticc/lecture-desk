@@ -1,6 +1,9 @@
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { execFile } from 'node:child_process'
+import { createServer as tcpServer, connect as tcpConnect } from 'node:net'
+import { once } from 'node:events'
+import { mkdtemp, copyFile, chmod, rename, rm } from 'node:fs/promises'
+import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createReadStream, createWriteStream, mkdirSync, readFileSync, writeFileSync, renameSync, statSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
@@ -272,6 +275,62 @@ const staticFiles = new Map([
   ['/style.css', ['style.css', 'text/css; charset=utf-8']]
 ])
 
+let driveLogin = { phase: 'idle' }
+
+async function connectDrive() {
+  const attempt = { phase: 'starting' }
+  driveLogin = attempt
+  let relay, temporary, timer
+  try {
+    const config = process.env.RCLONE_CONFIG
+    temporary = await mkdtemp(join(data, 'drive-login-'))
+    const staged = join(temporary, 'rclone.conf')
+    try {
+      await copyFile(config, staged)
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+    // Docker maps host loopback to this relay. rclone listens on container loopback.
+    relay = tcpServer(socket => {
+      const target = tcpConnect(53682, '127.0.0.1')
+      socket.on('error', () => target.destroy())
+      target.on('error', () => socket.destroy())
+      socket.on('close', () => target.destroy())
+      target.on('close', () => socket.destroy())
+      socket.pipe(target).pipe(socket)
+    })
+    relay.listen(53683, '0.0.0.0')
+    await once(relay, 'listening')
+    const child = spawn('rclone', ['--config', staged, 'config', 'create', 'lecture', 'drive', 'scope', 'drive.file'], {
+      stdio: ['ignore', 'ignore', 'pipe']
+    })
+    timer = setTimeout(() => child.kill(), 300000)
+    let buffer = ''
+    child.stderr.on('data', chunk => {
+      buffer = (buffer + chunk.toString()).slice(-8192)
+      const match = buffer.match(/http:\/\/127\.0\.0\.1:53682\/auth\?state=[\w.%=-]+(?=\s)/)
+      if (match && attempt.phase === 'starting') {
+        attempt.url = match[0]
+        attempt.phase = 'waiting'
+      }
+    })
+    const [code] = await once(child, 'close')
+    if (code !== 0 || attempt.phase !== 'waiting') throw Error('Authorization failed.')
+    const section = readFileSync(staged, 'utf8').split(/^\[lecture\]\s*$/m)[1]?.split(/^\[/m)[0] || ''
+    if (!JSON.parse(section.match(/^token\s*=\s*(.+)$/m)?.[1] || '{}').refresh_token) throw Error('Missing token.')
+    await chmod(staged, 0o600)
+    await rename(staged, config)
+    attempt.phase = 'connected'
+  } catch {
+    attempt.phase = 'failed'
+  } finally {
+    clearTimeout(timer)
+    delete attempt.url
+    relay?.close()
+    if (temporary) await rm(temporary, { recursive: true, force: true })
+  }
+}
+
 let activeWrites = 0
 let syncing = false
 
@@ -288,7 +347,17 @@ async function route(req, res) {
   if (method !== 'GET' && (req.headers.origin !== origin || req.headers['x-lecture-desk'] !== csrf)) {
     throw problem(403, 'Reload the app and try again.')
   }
+  if (url.pathname === '/api/drive/connect' && ['GET', 'POST'].includes(method)) {
+    if (req.headers['x-lecture-desk'] !== csrf) throw problem(403, 'Reload the app.')
+    if (method === 'POST') {
+      if (!process.env.LECTURE_DESK_DRIVE_RELAY) throw problem(400, 'Rebuild using the latest Docker Compose file.')
+      if (syncing) throw problem(409, 'Wait for sync to finish.')
+      if (!['starting', 'waiting'].includes(driveLogin.phase)) void connectDrive().catch(() => { driveLogin = { phase: 'failed' } })
+    }
+    return json(res, driveLogin)
+  }
   if (method === 'POST' && url.pathname === '/api/drive') {
+    if (['starting', 'waiting'].includes(driveLogin.phase)) throw problem(409, 'Finish connecting Drive first.')
     if (syncing || activeWrites > 1) throw problem(409, 'Wait for other changes to finish before syncing.')
     syncing = true
     try {

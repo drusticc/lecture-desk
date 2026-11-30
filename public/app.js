@@ -320,3 +320,30 @@ for (const action of ['push', 'pull']) {
     }
   }
 }
+
+$('drive-connect').onclick = async () => {
+  const control = $('drive-connect')
+  const status = $('drive-status')
+  const link = $('drive-signin')
+  control.disabled = true
+  status.textContent = 'Preparing Google sign-in…'
+  try {
+    let result = await request('/api/drive/connect', { method: 'POST' })
+    while (['starting', 'waiting'].includes(result.phase)) {
+      if (result.url) {
+        link.href = result.url
+        link.hidden = false
+        status.textContent = 'Approve access in your browser, then return here.'
+      }
+      await new Promise(resolve => setTimeout(resolve, 900))
+      result = await request('/api/drive/connect')
+    }
+    status.textContent = result.phase === 'connected' ? 'Google Drive connected.' : 'Sign-in did not finish. Try connecting again.'
+  } catch (error) {
+    status.textContent = error.message
+  } finally {
+    link.hidden = true
+    link.removeAttribute('href')
+    control.disabled = false
+  }
+}

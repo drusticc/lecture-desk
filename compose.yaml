@@ -5,6 +5,9 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:4321:4321"
+      - "127.0.0.1:53682:53683"
+    environment:
+      LECTURE_DESK_DRIVE_RELAY: "1"
     volumes:
       - lecture-data:/var/lib/lecture-desk
 
