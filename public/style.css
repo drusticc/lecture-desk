@@ -90,3 +90,14 @@ audio { width: 100%; }
 #material-body fieldset { margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
 #material-body label input, #material-body label textarea { margin-top: 4px; }
 .recording-status { border-left: 4px solid var(--accent); }
+
+#long-option[hidden] { display: none; }
+#long-answer { width: auto; }
+#material-body .answer-correct, #material-body .answer-wrong {
+  opacity: 1;
+  padding: 8px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+#material-body .answer-correct { background: #dcf5df; color: #14532d; }
+#material-body .answer-wrong { background: #fde4e3; color: #862225; }

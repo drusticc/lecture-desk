@@ -269,6 +269,8 @@ bindForm('note-form', async () => {
 bindForm('question-form', () => ask())
 for (const action of document.querySelectorAll('[data-mode]')) action.onclick = () => {
   $('generate-form').dataset.mode = action.dataset.mode
+  $('long-option').hidden = action.dataset.mode !== 'quiz'
+  $('long-answer').checked = false
   $('generate-title').value = action.textContent + ' — ' + current().name
   $('generate-folder').value = 'Study materials'
   $('generate-dialog').showModal()
@@ -277,7 +279,7 @@ $('manual-material').onclick = () => {
   if (!$('generate-form').reportValidity()) return
   $('generate-dialog').close()
   const mode = $('generate-form').dataset.mode
-  const draft = { mode, title: $('generate-title').value, folder: $('generate-folder').value, references: [] }
+  const draft = { mode, longAnswer: $('long-answer').checked, title: $('generate-title').value, folder: $('generate-folder').value, references: [] }
   $('material-heading').textContent = draft.title
   $('material-message').textContent = ''
   $('material-dialog').showModal()
@@ -285,7 +287,7 @@ $('manual-material').onclick = () => {
 }
 bindForm('generate-form', async () => {
   $('generate-dialog').close()
-  await ask($('generate-form').dataset.mode, { title: $('generate-title').value.trim(), folder: $('generate-folder').value.trim() })
+  await ask($('generate-form').dataset.mode, { longAnswer: $('long-answer').checked, title: $('generate-title').value.trim(), folder: $('generate-folder').value.trim() })
 })
 $('files').onchange = async () => {
   const id = notebookId
@@ -410,22 +412,72 @@ function openMaterial(book, entry) {
     let index = 0
     let flipped = false
     const answers = new Map()
+    const drafts = new Map()
+    const isRight = (item, i) => item.kind === 'long' ? answers.get(i)?.correct === true : answers.has(i) && answers.get(i) === item.correct
     function practice() {
       body.replaceChildren()
       message.textContent = ''
       if (index === entry.items.length) {
-        const score = entry.items.filter((item, i) => answers.get(i) === item.correct).length
+        const score = entry.items.filter(isRight).length
         body.append(node('h3', quiz ? 'Score: ' + score + ' / ' + entry.items.length : 'Deck complete'),
-          button('Start again', () => { index = 0; answers.clear(); flipped = false; practice() }))
+          ...(quiz ? [node('p', (entry.items.length - answers.size) + ' skipped')] : []),
+          button('Start again', () => { index = 0; answers.clear(); drafts.clear(); flipped = false; practice() }))
         return
       }
       const item = entry.items[index]
       body.append(node('small', (quiz ? 'Question ' : 'Card ') + (index + 1) + ' of ' + entry.items.length), node('h3', item.front))
       const answered = answers.has(index)
-      const right = quiz && answered && answers.get(index) === item.correct
-      if (quiz) {
+      const right = quiz && isRight(item, index)
+      if (quiz && item.kind === 'long') {
+        const label = node('label', 'Your written answer')
+        const response = node('textarea')
+        response.rows = 5
+        response.maxLength = 6000
+        response.value = drafts.get(index) || ''
+        response.readOnly = answered
+        label.append(response)
+        body.append(label)
+        if (answered) {
+          const grade = answers.get(index)
+          body.append(node('p', (right ? 'Correct. ' : 'Incorrect. ') + grade.feedback, right ? 'answer-correct' : 'answer-wrong'))
+        } else {
+          const grade = button('Grade with AI (uses plan usage)', async () => {
+            if (!session.authorized || !$('model').value) {
+              message.textContent = 'Connect ChatGPT and select a model to grade this answer.'
+              return
+            }
+            const position = index
+            const status = node('p', 'Grading your answer…')
+            body.append(status)
+            const controls = [...body.querySelectorAll('button')].filter(control => !control.disabled)
+            controls.forEach(control => { control.disabled = true })
+            response.readOnly = true
+            try {
+              const result = await request(base(book.id) + '/grade', { method: 'POST', body: {
+                model: $('model').value, entryId: entry.id, index: position, answer: response.value
+              } })
+              answers.set(position, result)
+              if (status.isConnected && dialog.open) practice()
+            } catch (error) {
+              status.textContent = error.message
+              controls.forEach(control => { control.disabled = false })
+              response.readOnly = false
+            }
+          })
+          grade.disabled = !response.value.trim()
+          response.oninput = () => { drafts.set(index, response.value); grade.disabled = !response.value.trim() }
+          body.append(grade)
+        }
+      } else if (quiz) {
         item.choices.forEach((choice, i) => {
           const option = button(choice, () => { answers.set(index, i); practice() })
+          if (answered && i === item.correct) {
+            option.className = 'answer-correct'
+            option.textContent = 'Correct answer · ' + choice
+          } else if (answered && i === answers.get(index)) {
+            option.className = 'answer-wrong'
+            option.textContent = 'Your answer · ' + choice
+          }
           option.disabled = answered
           body.append(option)
         })
@@ -434,7 +486,7 @@ function openMaterial(book, entry) {
         body.append(button(flipped ? 'Hide answer' : 'Show answer', () => { flipped = !flipped; practice() }))
         if (flipped) body.append(node('p', item.back))
       }
-      if ((!quiz && flipped) || (quiz && answered && !right)) {
+      if ((!quiz && flipped) || (quiz && item.kind !== 'long' && answered && !right)) {
         const explain = button(quiz ? 'Ask AI why' : 'Ask AI about this term', async () => {
           if (!session.authorized || !$('model').value) {
             message.textContent = 'Connect ChatGPT and select a model to ask for an explanation.'
@@ -462,7 +514,9 @@ function openMaterial(book, entry) {
       previous.disabled = !index
       const next = button(index + 1 === entry.items.length ? 'Finish' : 'Next', () => { index++; flipped = false; practice() })
       next.disabled = quiz && !answered
-      nav.append(previous, next, button('Edit material', edit))
+      nav.append(previous)
+      if (quiz && !answered) nav.append(button('Skip', () => { index++; practice() }))
+      nav.append(next, button('Edit material', edit))
       body.append(nav)
     }
     practice()
@@ -501,7 +555,10 @@ function editMaterial(book, entry) {
     const row = node('fieldset')
     row.append(node('legend', quiz ? 'Question' : 'Flashcard'))
     const front = input(row, quiz ? 'Question' : 'Front', item.front || '', true)
-    if (quiz) {
+    if (quiz && (item.kind === 'long' || (!item.front && (entry.longAnswer || entry.items?.[0]?.kind === 'long')))) {
+      const rubric = input(row, 'Grading rubric', item.rubric || '', true)
+      readers.set(row, () => ({ kind: 'long', front: front.value, rubric: rubric.value }))
+    } else if (quiz) {
       const choices = input(row, 'Answer choices (one per line)', (item.choices || []).join('\n'), true)
       const correct = input(row, 'Correct choice number (starting at 1)', String((item.correct || 0) + 1))
       correct.type = 'number'

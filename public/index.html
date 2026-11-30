@@ -63,6 +63,7 @@
     <h2>Save study material</h2>
     <label for="generate-title">Title</label><input id="generate-title" required maxlength="140">
     <label for="generate-folder">Notebook folder</label><input id="generate-folder" list="folder-names" required maxlength="100">
+    <label id="long-option" hidden><input type="checkbox" id="long-answer"> Long-answer quiz (grading each response uses ChatGPT plan usage)</label>
     <datalist id="folder-names"></datalist>
     <footer><button type="button" data-close>Cancel</button><button type="button" id="manual-material">Write it myself</button><button class="primary">Generate with AI</button></footer>
   </form></dialog>
