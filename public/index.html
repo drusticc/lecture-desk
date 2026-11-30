@@ -16,6 +16,7 @@
     <button id="account-button" class="account">Connect ChatGPT</button>
   </aside>
   <main>
+    <p id="transcription-banner" class="notice recording-status" role="status" hidden></p>
     <p id="notice" class="notice" role="status" hidden></p>
     <section id="welcome" class="welcome" hidden>
       <h1>Your lecture notebook</h1>
@@ -42,6 +43,7 @@
             <button data-mode="flashcards">Flashcards</button>
           </div>
           <p id="study-empty" class="muted empty">Select sources and ask a question about your lecture.</p>
+          <section id="material-library" aria-label="Study folders"></section>
           <div id="entries" aria-live="polite"></div>
           <form id="question-form">
             <label for="question" class="sr-only">Question about your sources</label>
@@ -53,6 +55,17 @@
     </section>
   </main>
 
+  <dialog id="material-dialog">
+    <div class="dialog-header"><h2 id="material-heading"></h2><button data-close aria-label="Close material">×</button></div>
+    <div id="material-body"></div><p id="material-message" role="status"></p>
+  </dialog>
+  <dialog id="generate-dialog"><form id="generate-form">
+    <h2>Save study material</h2>
+    <label for="generate-title">Title</label><input id="generate-title" required maxlength="140">
+    <label for="generate-folder">Notebook folder</label><input id="generate-folder" list="folder-names" required maxlength="100">
+    <datalist id="folder-names"></datalist>
+    <footer><button type="button" data-close>Cancel</button><button type="button" id="manual-material">Write it myself</button><button class="primary">Generate with AI</button></footer>
+  </form></dialog>
   <dialog id="notebook-dialog">
     <form id="notebook-form">
       <h2>New notebook</h2>

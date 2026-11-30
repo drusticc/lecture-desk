@@ -82,7 +82,8 @@ function render() {
     return row
   }))
   $('study-empty').hidden = Boolean(notebook.entries.length)
-  $('entries').replaceChildren(...notebook.entries.map(entry => {
+  renderFolders(notebook)
+  $('entries').replaceChildren(...notebook.entries.filter(entry => entry.mode === 'question').map(entry => {
     const block = node('article', '', 'entry')
     block.append(node('h3', entry.question), node('p', entry.answer))
     const refs = node('div', '', 'references')
@@ -118,6 +119,7 @@ async function viewSource(id, sourceId) {
         trigger.disabled = true
         const progress = node('p', 'Transcribing locally. Long recordings may take several minutes.', 'muted')
         preview.append(progress)
+        showJobs([{ name: source.name }])
         try {
           const transcript = await request(endpoint + '/transcribe', { method: 'POST' })
           getSelection(id).add(transcript.id)
@@ -125,8 +127,10 @@ async function viewSource(id, sourceId) {
           notice('Transcript added to your notebook.')
           if ($('source-dialog').open && $('source-name').textContent === source.name) await viewSource(id, transcript.id)
         } catch (error) {
+          notice(error.message)
           progress.textContent = error.message
         } finally {
+          pollJobs().catch(() => {})
           trigger.disabled = false
         }
       }))
@@ -198,7 +202,7 @@ async function loadSession() {
     notice(error.message)
   }
 }
-async function ask(mode) {
+async function ask(mode, location = {}) {
   if (busy || !current()) return
   if (!session.authorized) {
     $('account-dialog').showModal()
@@ -215,10 +219,10 @@ async function ask(mode) {
   controls.forEach(control => { control.disabled = true })
   notice('Working on your study request…')
   try {
-    await request(base(id) + '/study', { method: 'POST', body: { mode, model, question, sourceIds } })
+    await request(base(id) + '/study', { method: 'POST', body: { mode, model, question, sourceIds, ...location } })
     if (!mode && notebookId === id) $('question').value = ''
     await refresh(notebookId)
-    notice('')
+    notice(mode ? 'Saved to ' + location.folder + '.' : '')
   } catch (error) {
     notice(error.message)
   } finally {
@@ -263,7 +267,26 @@ bindForm('note-form', async () => {
   await refresh(notebookId)
 })
 bindForm('question-form', () => ask())
-for (const action of document.querySelectorAll('[data-mode]')) action.onclick = () => ask(action.dataset.mode)
+for (const action of document.querySelectorAll('[data-mode]')) action.onclick = () => {
+  $('generate-form').dataset.mode = action.dataset.mode
+  $('generate-title').value = action.textContent + ' — ' + current().name
+  $('generate-folder').value = 'Study materials'
+  $('generate-dialog').showModal()
+}
+$('manual-material').onclick = () => {
+  if (!$('generate-form').reportValidity()) return
+  $('generate-dialog').close()
+  const mode = $('generate-form').dataset.mode
+  const draft = { mode, title: $('generate-title').value, folder: $('generate-folder').value, references: [] }
+  $('material-heading').textContent = draft.title
+  $('material-message').textContent = ''
+  $('material-dialog').showModal()
+  editMaterial(current(), draft)
+}
+bindForm('generate-form', async () => {
+  $('generate-dialog').close()
+  await ask($('generate-form').dataset.mode, { title: $('generate-title').value.trim(), folder: $('generate-folder').value.trim() })
+})
 $('files').onchange = async () => {
   const id = notebookId
   const input = $('files')
@@ -347,3 +370,191 @@ $('drive-connect').onclick = async () => {
     control.disabled = false
   }
 }
+
+function renderFolders(book) {
+  const groups = new Map()
+  for (const entry of book.entries.filter(item => item.mode !== 'question')) {
+    const folder = entry.folder || 'Study materials'
+    if (!groups.has(folder)) groups.set(folder, [])
+    groups.get(folder).push(entry)
+  }
+  $('folder-names').replaceChildren(...[...groups.keys()].map(name => new Option(name, name)))
+  const library = $('material-library')
+  library.replaceChildren()
+  for (const [name, entries] of groups) {
+    const folder = node('details', '', 'study-folder')
+    folder.open = true
+    folder.append(node('summary', name + ' (' + entries.length + ')'))
+    for (const entry of entries) {
+      folder.append(button(entry.title || entry.question, () => openMaterial(book, entry)))
+    }
+    library.append(folder)
+  }
+}
+
+function openMaterial(book, entry) {
+  const dialog = $('material-dialog')
+  const body = $('material-body')
+  const message = $('material-message')
+  const title = entry.title || entry.question
+  $('material-heading').textContent = title
+  body.replaceChildren()
+  message.textContent = ''
+  if (!dialog.open) dialog.showModal()
+  const edit = () => editMaterial(book, entry)
+  if (!entry.items?.length) {
+    body.append(node('p', entry.answer, 'source-text'), button('Edit material', edit))
+    if (entry.mode !== 'summary') body.append(node('p', 'This earlier version is saved as text. Use Edit material to turn it into practice items.'))
+  } else {
+    const quiz = entry.mode === 'quiz'
+    let index = 0
+    let flipped = false
+    const answers = new Map()
+    function practice() {
+      body.replaceChildren()
+      message.textContent = ''
+      if (index === entry.items.length) {
+        const score = entry.items.filter((item, i) => answers.get(i) === item.correct).length
+        body.append(node('h3', quiz ? 'Score: ' + score + ' / ' + entry.items.length : 'Deck complete'),
+          button('Start again', () => { index = 0; answers.clear(); flipped = false; practice() }))
+        return
+      }
+      const item = entry.items[index]
+      body.append(node('small', (quiz ? 'Question ' : 'Card ') + (index + 1) + ' of ' + entry.items.length), node('h3', item.front))
+      const answered = answers.has(index)
+      const right = quiz && answered && answers.get(index) === item.correct
+      if (quiz) {
+        item.choices.forEach((choice, i) => {
+          const option = button(choice, () => { answers.set(index, i); practice() })
+          option.disabled = answered
+          body.append(option)
+        })
+        if (answered) body.append(node('p', right ? 'Correct.' : 'Your answer: ' + item.choices[answers.get(index)] + '. Correct answer: ' + item.choices[item.correct] + '.'))
+      } else {
+        body.append(button(flipped ? 'Hide answer' : 'Show answer', () => { flipped = !flipped; practice() }))
+        if (flipped) body.append(node('p', item.back))
+      }
+      if ((!quiz && flipped) || (quiz && answered && !right)) {
+        const explain = button(quiz ? 'Ask AI why' : 'Ask AI about this term', async () => {
+          if (!session.authorized || !$('model').value) {
+            message.textContent = 'Connect ChatGPT and select a model to ask for an explanation.'
+            return
+          }
+          explain.disabled = true
+          const reply = node('p', 'Asking ChatGPT…', 'source-text')
+          body.append(reply)
+          const question = quiz ? 'Explain why my answer is wrong. Question: ' + item.front + '. My answer: ' +
+            item.choices[answers.get(index)] + '. Correct answer: ' + item.choices[item.correct] :
+            'Explain this flashcard term: ' + item.front + '. Definition: ' + item.back
+          try {
+            const result = await request(base(book.id) + '/study', { method: 'POST', body: {
+              question: question.slice(0, 2000), model: $('model').value, sourceIds: entry.references.length ? entry.references.map(([id]) => id) : [...getSelection(book.id)]
+            } })
+            reply.textContent = result.answer
+            await refresh(notebookId)
+          } catch (error) { reply.textContent = error.message }
+          finally { explain.disabled = false }
+        })
+        body.append(explain)
+      }
+      const nav = node('footer')
+      const previous = button('Previous', () => { index--; flipped = false; practice() })
+      previous.disabled = !index
+      const next = button(index + 1 === entry.items.length ? 'Finish' : 'Next', () => { index++; flipped = false; practice() })
+      next.disabled = quiz && !answered
+      nav.append(previous, next, button('Edit material', edit))
+      body.append(nav)
+    }
+    practice()
+  }
+  const refs = node('div', '', 'references')
+  for (const [id, name] of entry.references) {
+    const link = button(name, () => viewSource(book.id, id))
+    link.disabled = !book.sources.some(source => source.id === id)
+    refs.append(link)
+  }
+  body.append(refs)
+}
+
+function editMaterial(book, entry) {
+  const body = $('material-body')
+  body.replaceChildren()
+  const form = node('form')
+  function input(parent, labelText, value, multiline = false) {
+    const label = node('label', labelText)
+    const control = node(multiline ? 'textarea' : 'input')
+    control.value = value
+    control.required = true
+    label.append(control)
+    parent.append(label)
+    return control
+  }
+  const title = input(form, 'Title', entry.title || entry.question)
+  const folder = input(form, 'Folder', entry.folder || 'Study materials')
+  folder.setAttribute('list', 'folder-names')
+  const rows = node('section')
+  form.append(rows)
+  const readers = new Map()
+  let guide
+  const quiz = entry.mode === 'quiz'
+  function add(item = {}) {
+    const row = node('fieldset')
+    row.append(node('legend', quiz ? 'Question' : 'Flashcard'))
+    const front = input(row, quiz ? 'Question' : 'Front', item.front || '', true)
+    if (quiz) {
+      const choices = input(row, 'Answer choices (one per line)', (item.choices || []).join('\n'), true)
+      const correct = input(row, 'Correct choice number (starting at 1)', String((item.correct || 0) + 1))
+      correct.type = 'number'
+      correct.min = '1'
+      readers.set(row, () => ({ front: front.value, choices: choices.value.split('\n').map(s => s.trim()), correct: Number(correct.value) - 1 }))
+    } else {
+      const back = input(row, 'Back', item.back || '', true)
+      readers.set(row, () => ({ front: front.value, back: back.value }))
+    }
+    row.append(button('Remove item', () => { readers.delete(row); row.remove() }))
+    rows.append(row)
+  }
+  if (entry.mode === 'summary') guide = input(form, 'Guide', entry.answer || '', true)
+  else {
+    if (!entry.items && entry.answer) form.append(node('pre', entry.answer, 'source-text'))
+    for (const item of entry.items || [{}]) add(item)
+    form.append(button(quiz ? 'Add question' : 'Add flashcard', () => add()))
+  }
+  const save = node('button', 'Save changes', 'primary')
+  const cancel = button('Cancel', () => entry.id ? openMaterial(book, entry) : $('material-dialog').close())
+  form.append(cancel, save)
+  form.onsubmit = async event => {
+    event.preventDefault()
+    save.disabled = true
+    try {
+      const endpoint = base(book.id) + '/materials' + (entry.id ? '/' + entry.id : '')
+      const updated = await request(endpoint, { method: entry.id ? 'PUT' : 'POST', body: {
+        mode: entry.mode, sourceIds: [...getSelection(book.id)],
+        title: title.value, folder: folder.value, answer: guide?.value,
+        items: guide ? undefined : [...readers.values()].map(read => read())
+      } })
+      await refresh(notebookId)
+      openMaterial(book, updated)
+    } catch (error) { $('material-message').textContent = error.message }
+    finally { save.disabled = false }
+  }
+  body.append(form)
+}
+
+function showJobs(jobs) {
+  const banner = $('transcription-banner')
+  banner.hidden = !jobs.length
+  banner.textContent = jobs.map(job => 'Transcribing in the background: ' + job.name).join(' · ')
+}
+let previousJobCount = 0
+async function pollJobs() {
+  const jobs = await request('/api/transcriptions')
+  showJobs(jobs)
+  if (previousJobCount && !jobs.length) await refresh(notebookId)
+  previousJobCount = jobs.length
+}
+async function monitorJobs() {
+  try { await pollJobs() } catch { /* Retry when the server is reachable. */ }
+  setTimeout(monitorJobs, 3000)
+}
+monitorJobs()

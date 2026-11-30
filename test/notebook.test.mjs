@@ -112,6 +112,24 @@ globalThis.fetch = async (url, options) => {
   const records = JSON.parse(await readFile(join(folder, 'notebooks.json'), 'utf8'))
   assert.equal(records[0].sources.length, 2)
   assert.equal((await fetch(origin + '/api/models')).status, 403)
+  const materials = base + '/' + id + '/materials'
+  const draft = { mode: 'quiz', folder: 'Graphs', title: 'Quiz one', sourceIds: [transcript.id],
+    items: [{ front: 'Which algorithm finds a minimum spanning tree?', choices: ['Kruskal', 'Dijkstra'], correct: 0 }] }
+  const local = await fetch(materials, { method: 'POST', headers, body: JSON.stringify(draft) })
+  assert.equal(local.status, 201)
+  const saved = await local.json()
+  assert.equal(saved.folder, 'Graphs')
+  draft.items[0].correct = 20
+  const edit = (data) => fetch(materials + '/' + saved.id, { method: 'PUT', headers, body: JSON.stringify(data) })
+  assert.equal((await edit(draft)).status, 400)
+  draft.items[0].correct = 0
+  draft.folder = 'Final review'
+  assert.equal((await edit(draft)).status, 200)
+  const reopened = await fetch(base + '/' + id).then(response => response.json())
+  assert.equal(reopened.entries[0].folder, 'Final review')
+  assert.deepEqual(reopened.entries[0].items, draft.items)
+  assert.deepEqual(await fetch(origin + '/api/transcriptions').then(response => response.json()), [])
+
   const login = await fetch(origin + '/api/auth/start', { method: 'POST', headers, body: '{}' })
   assert.equal(login.status, 200)
   const authorize = new URL((await login.json()).url)
@@ -141,5 +159,5 @@ globalThis.fetch = async (url, options) => {
   const entry = await answer.json()
   assert.match(entry.answer, /\[1\]/)
   assert.deepEqual(entry.references, [[transcript.id, transcript.name]])
-  assert.equal((await fetch(base + '/' + id).then(response => response.json())).entries.length, 1)
+  assert.equal((await fetch(base + '/' + id).then(response => response.json())).entries.length, 2)
 })

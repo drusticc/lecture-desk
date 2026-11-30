@@ -83,3 +83,10 @@ audio { width: 100%; }
 }
 
 #drive-compress { width: auto; }
+
+.study-folder { margin: 12px 0; border-top: 1px solid var(--border); padding: 10px 0; }
+.study-folder summary { cursor: pointer; font-weight: 650; }
+.study-folder button, #material-body > button { display: block; margin: 8px 0; text-align: left; }
+#material-body fieldset { margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+#material-body label input, #material-body label textarea { margin-top: 4px; }
+.recording-status { border-left: 4px solid var(--accent); }
