@@ -17,6 +17,7 @@ const files = join(data, 'files')
 const port = Number(process.env.PORT || 4321)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be between 1 and 65535.')
 const origin = 'http://127.0.0.1:' + port
+const listenAddress = process.env.LECTURE_DESK_BIND || '127.0.0.1'
 const csrf = randomBytes(32).toString('hex')
 const maximumUpload = 100 * 1024 * 1024
 const supported = new Map([
@@ -375,4 +376,4 @@ createServer((req, res) => {
     if (!error.status) console.warn('Lecture Desk:', error.message)
     json(res, { error: error.status ? error.message : 'Could not complete the request. Check the server output.' }, error.status || 500)
   })
-}).listen(port, '127.0.0.1', () => console.log('Lecture Desk is running at ' + origin))
+}).listen(port, listenAddress, () => console.log('Lecture Desk is running at ' + origin))

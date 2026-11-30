@@ -1,0 +1,12 @@
+services:
+  lecture-desk:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4321:4321"
+    volumes:
+      - lecture-data:/var/lib/lecture-desk
+
+volumes:
+  lecture-data:
