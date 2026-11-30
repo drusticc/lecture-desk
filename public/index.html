@@ -57,29 +57,29 @@
     </section>
   </main>
 
-  <dialog id="material-dialog">
+  <dialog id="material-dialog" aria-labelledby="material-heading">
     <div class="dialog-header"><h2 id="material-heading"></h2><button data-close aria-label="Close material">×</button></div>
     <div id="material-body"></div><p id="material-message" role="status"></p>
   </dialog>
-  <dialog id="generate-dialog"><form id="generate-form">
-    <h2>Save study material</h2>
+  <dialog id="generate-dialog" aria-labelledby="generate-dialog-heading"><form id="generate-form">
+    <h2 id="generate-dialog-heading">Save study material</h2>
     <label for="generate-title">Title</label><input id="generate-title" required maxlength="140">
     <label for="generate-folder">Notebook folder</label><input id="generate-folder" list="folder-names" required maxlength="100">
     <label id="long-option" hidden><input type="checkbox" id="long-answer"> Long-answer quiz (submitting a response uses the selected AI provider)</label>
     <datalist id="folder-names"></datalist>
     <footer><button type="button" data-close>Cancel</button><button type="button" id="manual-material">Write it myself</button><button class="primary">Generate with AI</button></footer>
   </form></dialog>
-  <dialog id="notebook-dialog">
+  <dialog id="notebook-dialog" aria-labelledby="notebook-dialog-heading">
     <form id="notebook-form">
-      <h2>New notebook</h2>
+      <h2 id="notebook-dialog-heading">New notebook</h2>
       <label for="name">Notebook name</label>
       <input id="name" placeholder="e.g. COSC 286 — Graphs" maxlength="120" required>
       <footer><button type="button" data-close>Cancel</button><button class="primary">Create</button></footer>
     </form>
   </dialog>
-  <dialog id="note-dialog">
+  <dialog id="note-dialog" aria-labelledby="note-dialog-heading">
     <form id="note-form">
-      <h2>Add a note or transcript</h2>
+      <h2 id="note-dialog-heading">Add a note or transcript</h2>
       <label for="note-name">Title</label>
       <input id="note-name" maxlength="255" required>
       <label for="note-text">Text</label>
@@ -87,13 +87,13 @@
       <footer><button type="button" data-close>Cancel</button><button class="primary">Add source</button></footer>
     </form>
   </dialog>
-  <dialog id="source-dialog">
+  <dialog id="source-dialog" aria-labelledby="source-name">
     <div class="dialog-header"><h2 id="source-name"></h2><button type="button" data-close aria-label="Close source">×</button></div>
     <div id="source-preview"></div>
     <footer id="source-actions"></footer>
   </dialog>
-  <dialog id="drive-dialog">
-    <div class="dialog-header"><h2>Sync &amp; backups</h2><button data-close aria-label="Close sync">×</button></div>
+  <dialog id="drive-dialog" aria-labelledby="drive-dialog-heading">
+    <div class="dialog-header"><h2 id="drive-dialog-heading">Sync &amp; backups</h2><button data-close aria-label="Close sync">×</button></div>
     <section class="settings-section"><h3>Portable backup</h3>
     <p>Save all notebooks and attachments to your computer, USB drive, or a synced folder. Import adds copies and keeps existing notebooks.</p>
     <a class="action-link" href="/api/backup" download>Download backup</a>
@@ -110,8 +110,8 @@
     <p id="drive-status" role="status"></p>
     <footer><button id="drive-pull">Pull notebooks</button><button class="primary" id="drive-push">Push notebooks</button></footer></section>
   </dialog>
-  <dialog id="account-dialog">
-    <div class="dialog-header"><h2>AI connections</h2><button type="button" data-close aria-label="Close account">×</button></div>
+  <dialog id="account-dialog" aria-labelledby="account-dialog-heading">
+    <div class="dialog-header"><h2 id="account-dialog-heading">AI connections</h2><button type="button" data-close aria-label="Close account">×</button></div>
     <section class="settings-section"><h3>ChatGPT plan</h3>
     <p id="account-status"></p>
     <p class="muted">AI requests use an eligible ChatGPT plan and send excerpts from the sources you select. Credentials are stored on the Docker host.</p>
