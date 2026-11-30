@@ -5,12 +5,13 @@ import { once } from 'node:events'
 import { mkdtemp, copyFile, chmod, rename, rm } from 'node:fs/promises'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { createReadStream, createWriteStream, mkdirSync, readFileSync, writeFileSync, renameSync, statSync } from 'node:fs'
+import { existsSync, createReadStream, createWriteStream, mkdirSync, readFileSync, writeFileSync, renameSync, statSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { configure, connections, providerReply } from './providers.mjs'
 import { createAuth } from './auth.mjs'
 import { buildContext, readResponse } from './study.mjs'
 
@@ -246,6 +247,7 @@ const prompts = {
   flashcards: 'Create study flashcards. Give each card a question and a short answer.'
 }
 async function modelReply(model, messages) {
+  if (model.includes(':')) return providerReply(data, model, messages)
   const access = await studyAccess()
   const response = await upstream('responses', access, {
     method: 'POST', signal: AbortSignal.timeout(180_000),
@@ -405,6 +407,42 @@ async function route(req, res) {
   if (method !== 'GET' && (req.headers.origin !== origin || req.headers['x-lecture-desk'] !== csrf)) {
     throw problem(403, 'Reload the app and try again.')
   }
+  if (url.pathname === '/health' && method === 'GET') return json(res, { ready: true })
+  if (url.pathname === '/api/backup' && ['POST', 'GET'].includes(method)) {
+    if (method === 'GET' && req.headers['sec-fetch-site'] === 'cross-site') throw problem(403, 'Open Lecture Desk to export.')
+    if (syncing || activeWrites > (method === 'POST' ? 1 : 0)) throw problem(409, 'Wait for the current notebook operation to finish.')
+    syncing = true
+    let temporary
+    try {
+      temporary = await mkdtemp(join(data, 'backup-'))
+      const archive = join(temporary, 'backup.zip')
+      if (method === 'GET') {
+        await run(python(), [join(root, 'portable.py'), 'export', data, archive])
+        res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': statSync(archive).size,
+          'Content-Disposition': 'attachment; filename="lecture-desk-' + new Date().toISOString().slice(0, 10) + '.zip"' })
+        await pipeline(createReadStream(archive), res)
+        return
+      }
+      const limit = 4 * 1024 ** 3
+      if (Number(req.headers['content-length']) > limit) throw problem(413, 'Backups can be up to 4 GiB.')
+      let bytes = 0
+      await pipeline(req, new Transform({ transform(chunk, encoding, done) {
+        bytes += chunk.length
+        done(bytes > limit ? problem(413, 'Backups can be up to 4 GiB.') : null, chunk)
+      } }), createWriteStream(archive, { flags: 'wx', mode: 0o600 }))
+      const result = await run(python(), [join(root, 'portable.py'), 'import', data, archive])
+      return json(res, { imported: Number(result.stdout.trim()) })
+    } catch (error) {
+      throw error.status ? error : problem(422, 'Could not process the backup. Check the archive, available disk space, and size limits.')
+    } finally {
+      try { if (temporary) await rm(temporary, { recursive: true, force: true }) }
+      finally { syncing = false }
+    }
+  }
+  if (url.pathname === '/api/providers' && ['POST', 'DELETE'].includes(method)) {
+    await configure(data, await body(req), method === 'DELETE')
+    return json(res, { providers: connections(data) })
+  }
   if (url.pathname === '/api/drive/connect' && ['GET', 'POST'].includes(method)) {
     if (req.headers['x-lecture-desk'] !== csrf) throw problem(403, 'Reload the app.')
     if (method === 'POST') {
@@ -419,9 +457,10 @@ async function route(req, res) {
     if (syncing || activeWrites > 1) throw problem(409, 'Wait for other changes to finish before syncing.')
     syncing = true
     try {
-      const { action, compress } = await body(req)
+      const { action, compress, destination = 'drive' } = await body(req)
+      if (!['drive', 'folder'].includes(destination)) throw problem(400, 'Unknown sync destination.')
       if (!['pull', 'push'].includes(action)) throw problem(400, 'Unknown sync action.')
-      const result = await run(python(), [join(root, 'drive_sync.py'), data, action, String(compress === true)])
+      const result = await run(python(), [join(root, 'drive_sync.py'), data, action, String(compress === true), destination])
       return json(res, { message: result.stdout.trim() })
     } catch (error) {
       throw problem(error.status || 409, error.stderr?.trim().slice(-500) || error.message)
@@ -429,7 +468,7 @@ async function route(req, res) {
       syncing = false
     }
   }
-  if (method !== 'GET' && syncing) throw problem(409, 'Wait for Drive sync to finish.')
+  if (method !== 'GET' && syncing) throw problem(409, 'Wait for the backup or sync to finish.')
   if (method === 'GET' && staticFiles.has(url.pathname)) {
     const [name, type] = staticFiles.get(url.pathname)
     res.writeHead(200, { 'Content-Type': type })
@@ -447,7 +486,7 @@ async function route(req, res) {
     return res.end()
   }
   if (method === 'GET' && url.pathname === '/api/transcriptions') return json(res, [...transcriptionJobs.values()])
-  if (method === 'GET' && url.pathname === '/api/session') return json(res, { ...auth.status(), csrf })
+  if (method === 'GET' && url.pathname === '/api/session') return json(res, { ...auth.status(), providers: connections(data), folderSync: existsSync('/exchange'), csrf })
   if (method === 'POST' && url.pathname === '/api/auth/start') {
     return json(res, { url: auth.start((await body(req)).id) })
   }

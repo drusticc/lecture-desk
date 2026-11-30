@@ -6,3 +6,5 @@
 !public/
 !public/**
 !drive_sync.py
+!portable.py
+!providers.mjs

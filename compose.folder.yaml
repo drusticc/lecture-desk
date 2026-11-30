@@ -1,0 +1,8 @@
+services:
+  lecture-desk:
+    volumes:
+      - type: bind
+        source: ${LECTURE_DESK_SYNC_FOLDER:?Set LECTURE_DESK_SYNC_FOLDER to an existing dedicated folder}
+        target: /exchange
+        bind:
+          create_host_path: false

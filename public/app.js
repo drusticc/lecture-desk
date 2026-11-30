@@ -37,6 +37,7 @@ const getSelection = id => {
   return selected.get(id)
 }
 function openNotebook(id) {
+  $('source-filter').value = ''
   notebookId = id
   localStorage.setItem('lecture-desk-notebook', id)
   render()
@@ -67,14 +68,22 @@ function render() {
   $('subtitle').textContent = count + (count === 1 ? ' source' : ' sources')
   $('source-empty').hidden = Boolean(count)
   const checks = getSelection(notebook.id)
-  $('sources').replaceChildren(...notebook.sources.map(source => {
+  const filter = $('source-filter')
+  filter.hidden = !count
+  const query = filter.value.trim().toLowerCase()
+  const visible = notebook.sources.filter(source => source.name.toLowerCase().includes(query))
+  const selectionCount = () => {
+    $('source-count').textContent = count ? (query ? visible.length + ' matching · ' : '') + checks.size + ' selected for study' : ''
+  }
+  selectionCount()
+  $('sources').replaceChildren(...visible.map(source => {
     const row = node('li', '', 'source-row')
     const toggle = node('input')
     toggle.type = 'checkbox'
     toggle.checked = checks.has(source.id)
     toggle.disabled = !source.searchable
     toggle.setAttribute('aria-label', 'Use ' + source.name + ' in study requests')
-    toggle.addEventListener('change', () => toggle.checked ? checks.add(source.id) : checks.delete(source.id))
+    toggle.addEventListener('change', () => { if (toggle.checked) checks.add(source.id); else checks.delete(source.id); selectionCount() })
     const name = button(source.name, () => viewSource(notebook.id, source.id), 'source-name')
     name.append(node('small', source.mime.startsWith('audio/') ? 'Recording' : source.derivedFrom ? 'Transcript' :
       source.file ? source.name.split('.').at(-1).toUpperCase() : 'Note'))
@@ -165,7 +174,10 @@ async function connect(id) {
 }
 async function loadSession() {
   session = await request('/api/session')
-  $('account-button').textContent = session.authorized ? 'ChatGPT connected' : 'Connect ChatGPT'
+  const folderOption = $('sync-target').querySelector('[value="folder"]')
+  folderOption.disabled = !session.folderSync
+  folderOption.textContent = session.folderSync ? 'Shared folder' : 'Shared folder (mount required)'
+  $('account-button').textContent = 'AI connections'
   $('account-status').textContent = session.email ? session.email + (session.authorized ? ' · Plan enabled' : ' · Plan access disabled') : 'Sign in to use your ChatGPT plan.'
   $('account-button').title = session.email || ''
   $('accounts').replaceChildren(...session.accounts.map(account => {
@@ -190,28 +202,40 @@ async function loadSession() {
     return row
   }))
   $('connect').textContent = session.accounts.length ? 'Add another ChatGPT account' : 'Continue with ChatGPT'
-  $('model').hidden = true
-  $('model').replaceChildren()
-  if (!session.authorized) return
-  try {
-    const models = await request('/api/models')
-    $('model').replaceChildren(...models.map(item => new Option(item.name, item.id)))
-    $('model').hidden = !models.length
-    if (!models.length) notice('No study models are available for this ChatGPT account.')
-  } catch (error) {
-    notice(error.message)
+  const models = session.providers.map(p => ({ id: p.id + ':' + p.model, name: p.name + ' · ' + p.model }))
+  $('api-connections').replaceChildren(...session.providers.map(p => {
+    const row = node('div', '', 'account-row')
+    row.append(node('span', p.name + ' · ' + p.model), button('Disconnect', async () => {
+      if (!confirm('Remove the saved ' + p.name + ' key from this host?')) return
+      await request('/api/providers', { method: 'DELETE', body: { provider: p.id } })
+      await loadSession()
+    }))
+    return row
+  }))
+  if (session.authorized) {
+    try {
+      const available = await request('/api/models')
+      models.unshift(...available.map(m => ({ id: m.id, name: 'ChatGPT · ' + m.name })))
+    } catch (error) { notice(error.message) }
   }
+  const picker = $('model')
+  const stored = localStorage.getItem('lecture-desk-model')
+  picker.replaceChildren(new Option('Choose an AI model', ''), ...models.map(m => new Option(m.name, m.id)))
+  picker.hidden = !models.length
+  picker.value = models.some(m => m.id === stored) ? stored : (!stored && models.length === 1 && session.authorized && !session.providers.length ? models[0].id : '')
+  picker.onchange = () => localStorage.setItem('lecture-desk-model', picker.value)
+
 }
 async function ask(mode, location = {}) {
   if (busy || !current()) return
-  if (!session.authorized) {
+  if ($('model').hidden) {
     $('account-dialog').showModal()
     return
   }
   const id = notebookId
   const model = $('model').value
   const sourceIds = [...getSelection(id)]
-  if (!model) return notice('Select an available ChatGPT model first.')
+  if (!model) return notice('Choose a provider and model in Study first.')
   if (!sourceIds.length) return notice('Select at least one source with text.')
   const question = $('question').value
   const controls = [$('ask'), ...document.querySelectorAll('[data-mode]')]
@@ -327,11 +351,11 @@ $('drive-button').onclick = () => $('drive-dialog').showModal()
 for (const action of ['push', 'pull']) {
   $('drive-' + action).onclick = async () => {
     const status = $('drive-status')
-    $('drive-push').disabled = $('drive-pull').disabled = true
+    $('sync-target').disabled = $('drive-push').disabled = $('drive-pull').disabled = true
     status.textContent = 'Syncing…'
     try {
       const result = await request('/api/drive', { method: 'POST', body: {
-        action, compress: $('drive-compress').checked
+        action, destination: $('sync-target').value, compress: $('drive-compress').checked
       } })
       if (action === 'pull') {
         selected.clear()
@@ -341,7 +365,7 @@ for (const action of ['push', 'pull']) {
     } catch (error) {
       status.textContent = error.message
     } finally {
-      $('drive-push').disabled = $('drive-pull').disabled = false
+      $('sync-target').disabled = $('drive-push').disabled = $('drive-pull').disabled = false
     }
   }
 }
@@ -441,9 +465,9 @@ function openMaterial(book, entry) {
           const grade = answers.get(index)
           body.append(node('p', (right ? 'Correct. ' : 'Incorrect. ') + grade.feedback, right ? 'answer-correct' : 'answer-wrong'))
         } else {
-          const grade = button('Grade with AI (uses plan usage)', async () => {
-            if (!session.authorized || !$('model').value) {
-              message.textContent = 'Connect ChatGPT and select a model to grade this answer.'
+          const grade = button('Grade with AI (uses provider quota)', async () => {
+            if (!$('model').value) {
+              message.textContent = 'Select a connected AI model in Study to grade this answer.'
               return
             }
             const position = index
@@ -488,12 +512,12 @@ function openMaterial(book, entry) {
       }
       if ((!quiz && flipped) || (quiz && item.kind !== 'long' && answered && !right)) {
         const explain = button(quiz ? 'Ask AI why' : 'Ask AI about this term', async () => {
-          if (!session.authorized || !$('model').value) {
-            message.textContent = 'Connect ChatGPT and select a model to ask for an explanation.'
+          if (!$('model').value) {
+            message.textContent = 'Select a connected AI model in Study to ask for an explanation.'
             return
           }
           explain.disabled = true
-          const reply = node('p', 'Asking ChatGPT…', 'source-text')
+          const reply = node('p', 'Asking your selected model…', 'source-text')
           body.append(reply)
           const question = quiz ? 'Explain why my answer is wrong. Question: ' + item.front + '. My answer: ' +
             item.choices[answers.get(index)] + '. Correct answer: ' + item.choices[item.correct] :
@@ -615,3 +639,54 @@ async function monitorJobs() {
   setTimeout(monitorJobs, 3000)
 }
 monitorJobs()
+
+$('source-filter').oninput = render
+function providerHelp() {
+  $('provider-help').textContent = $('provider').value === 'gemini'
+    ? 'Use a Gemini Developer API key. Google may use free-tier inputs to improve its products. Check the terms for your project before sending class content.'
+    : 'Use a workspace API key from the Claude Console. API billing is separate from a Claude subscription.'
+}
+providerHelp()
+$('provider').onchange = () => {
+  $('provider-key').value = $('provider-model').value = $('provider-status').textContent = ''
+  providerHelp()
+}
+$('account-dialog').addEventListener('close', () => { $('provider-key').value = '' })
+$('provider-form').onsubmit = async event => {
+  event.preventDefault()
+  const submit = event.currentTarget.querySelector('button')
+  submit.disabled = true
+  $('provider-status').textContent = 'Checking model access…'
+  try {
+    await request('/api/providers', { method: 'POST', body: {
+      provider: $('provider').value, model: $('provider-model').value.trim(), key: $('provider-key').value.trim()
+    } })
+    $('provider-key').value = ''
+    await loadSession()
+    $('provider-status').textContent = 'Connection saved. Choose the model in Study.'
+  } catch (error) { $('provider-status').textContent = error.message }
+  finally { submit.disabled = false }
+}
+$('backup-file').onchange = () => { $('backup-import').disabled = !$('backup-file').files.length }
+$('backup-import').onclick = async () => {
+  const file = $('backup-file').files[0]
+  if (!file) return
+  if (file.size > 4 * 1024 ** 3) { $('backup-status').textContent = 'Choose a ZIP smaller than 4 GiB.'; return }
+  $('backup-file').disabled = $('backup-import').disabled = true
+  $('backup-status').textContent = 'Checking and importing notebooks…'
+  try {
+    const result = await request('/api/backup', { method: 'POST', file })
+    $('backup-file').value = ''
+    await refresh(notebookId)
+    $('backup-status').textContent = 'Imported ' + result.imported + ' notebook(s).'
+  } catch (error) { $('backup-status').textContent = error.message }
+  finally {
+    $('backup-file').disabled = false
+    $('backup-import').disabled = !$('backup-file').files.length
+  }
+}
+
+$('sync-target').onchange = () => {
+  $('drive-connect').hidden = $('sync-target').value !== 'drive'
+  $('drive-status').textContent = ''
+}

@@ -4,12 +4,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import uuid
 
 REMOTE = "lecture:Lecture Desk"
+FOLDER = None
 HEAD = REMOTE + "/notebooks.json"
 
 
@@ -32,6 +34,33 @@ def read(path, default):
 
 
 def drive(*args, missing=False):
+    if FOLDER:
+        command, source, *targets = args
+        def local(remote):
+            prefix = REMOTE + "/"
+            if not remote.startswith(prefix):
+                raise ValueError("Unknown snapshot path.")
+            relative = remote[len(prefix):]
+            if relative != "notebooks.json" and not re.fullmatch("files/[a-f0-9]{64}", relative):
+                raise ValueError("Invalid snapshot path.")
+            return FOLDER / relative
+        if command == "cat":
+            path = local(source)
+            return None if missing and not path.exists() else path.read_bytes()
+        target = targets[0]
+        if isinstance(source, str) and source.startswith(REMOTE + "/"):
+            shutil.copyfile(local(source), target)
+        else:
+            target = local(target)
+            target.parent.mkdir(exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+            try:
+                shutil.copyfile(source, temporary)
+                os.replace(temporary, target)
+            finally:
+                temporary.unlink(missing_ok=True)
+        return b""
     result = subprocess.run(["rclone", *map(str, args)], capture_output=True)
     if missing and result.returncode in (3, 4):
         return None
@@ -67,7 +96,7 @@ def blob(key):
 
 def sync(data, action, compress):
     db = data / "notebooks.json"
-    statefile = data / "drive-state.json"
+    statefile = data / ("folder-state.json" if FOLDER else "drive-state.json")
     books = read(db, [])
     state = read(statefile, {})
     local_hash = digest(db) if db.exists() else None
@@ -160,7 +189,12 @@ def sync(data, action, compress):
 
 if __name__ == "__main__":
     try:
-        print(sync(Path(sys.argv[1]), sys.argv[2], sys.argv[3] == "true"))
+        if sys.argv[4:] == ["folder"]:
+            FOLDER = Path("/exchange")
+            if not any(line.split()[4] == "/exchange" for line in Path("/proc/self/mountinfo").read_text().splitlines()):
+                raise ValueError("Mount a sync folder at /exchange first.")
+        message = sync(Path(sys.argv[1]), sys.argv[2], sys.argv[3] == "true")
+        print(message.replace("Google Drive", "sync folder").replace("Drive version", "folder version") if FOLDER else message)
     except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
-        print(str(error), file=sys.stderr)
+        print(str(error).replace("Drive", "Sync folder") if FOLDER else str(error), file=sys.stderr)
         sys.exit(1)

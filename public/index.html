@@ -12,8 +12,8 @@
     <a class="brand" href="/"><span class="mark" aria-hidden="true">LD</span>Lecture Desk</a>
     <div class="nav-heading"><span>Notebooks</span><button id="new-notebook" aria-label="New notebook" title="New notebook">+</button></div>
     <nav id="notebooks" aria-label="Notebooks"></nav>
-    <button id="drive-button">Google Drive sync</button>
-    <button id="account-button" class="account">Connect ChatGPT</button>
+    <div class="workspace-tools"><button id="drive-button">Sync &amp; backups</button>
+    <button id="account-button" class="account">AI connections</button></div>
   </aside>
   <main>
     <p id="transcription-banner" class="notice recording-status" role="status" hidden></p>
@@ -33,10 +33,12 @@
         <section class="panel">
           <header class="panel-header"><h2>Sources</h2><button id="add-note">Add note</button></header>
           <p id="source-empty" class="muted empty">Add a recording, transcript, slide deck, or note to get started.</p>
+          <input id="source-filter" type="search" placeholder="Find a source…" aria-label="Find a source" hidden>
+          <p class="muted" id="source-count" aria-live="polite"></p>
           <ul id="sources"></ul>
         </section>
         <section class="panel study">
-          <header class="panel-header"><h2>Study</h2><select id="model" aria-label="ChatGPT model" hidden></select></header>
+          <header class="panel-header"><h2>Study</h2><select id="model" aria-label="AI provider and model" hidden></select></header>
           <div class="study-actions">
             <button data-mode="summary">Study guide</button>
             <button data-mode="quiz">Practice quiz</button>
@@ -44,12 +46,12 @@
           </div>
           <p id="study-empty" class="muted empty">Select sources and ask a question about your lecture.</p>
           <section id="material-library" aria-label="Study folders"></section>
-          <div id="entries" aria-live="polite"></div>
           <form id="question-form">
             <label for="question" class="sr-only">Question about your sources</label>
             <textarea id="question" rows="2" maxlength="2000" placeholder="Ask about the selected sources…" required></textarea>
             <button class="primary" id="ask" type="submit">Ask</button>
           </form>
+          <div id="entries" aria-live="polite"></div>
         </section>
       </div>
     </section>
@@ -63,7 +65,7 @@
     <h2>Save study material</h2>
     <label for="generate-title">Title</label><input id="generate-title" required maxlength="140">
     <label for="generate-folder">Notebook folder</label><input id="generate-folder" list="folder-names" required maxlength="100">
-    <label id="long-option" hidden><input type="checkbox" id="long-answer"> Long-answer quiz (grading each response uses ChatGPT plan usage)</label>
+    <label id="long-option" hidden><input type="checkbox" id="long-answer"> Long-answer quiz (submitting a response uses the selected AI provider)</label>
     <datalist id="folder-names"></datalist>
     <footer><button type="button" data-close>Cancel</button><button type="button" id="manual-material">Write it myself</button><button class="primary">Generate with AI</button></footer>
   </form></dialog>
@@ -91,20 +93,44 @@
     <footer id="source-actions"></footer>
   </dialog>
   <dialog id="drive-dialog">
-    <div class="dialog-header"><h2>Google Drive sync</h2><button data-close aria-label="Close sync">×</button></div>
+    <div class="dialog-header"><h2>Sync &amp; backups</h2><button data-close aria-label="Close sync">×</button></div>
+    <section class="settings-section"><h3>Portable backup</h3>
+    <p>Save all notebooks and attachments to your computer, USB drive, or a synced folder. Import adds copies and keeps existing notebooks.</p>
+    <a class="action-link" href="/api/backup" download>Download backup</a>
+    <label for="backup-file">Import a Lecture Desk ZIP (up to 4 GiB)</label>
+    <input id="backup-file" type="file" accept=".zip,application/zip">
+    <button id="backup-import" disabled>Import notebooks</button>
+    <p id="backup-status" role="status"></p></section>
+    <section class="settings-section"><h3>Sync destination</h3>
+    <select id="sync-target" aria-label="Sync destination"><option value="drive">Google Drive</option><option value="folder" disabled>Shared folder (mount required)</option></select>
     <p>Pull before editing on a different device. Push when you finish.</p>
     <p><button id="drive-connect" type="button">Connect Google Drive</button></p>
     <p><a id="drive-signin" target="_blank" rel="noreferrer" hidden>Open Google sign-in</a></p>
     <label><input id="drive-compress" type="checkbox"> Compress recordings for upload (32 kbps mono)</label>
     <p id="drive-status" role="status"></p>
-    <footer><button id="drive-pull">Pull from Drive</button><button class="primary" id="drive-push">Push to Drive</button></footer>
+    <footer><button id="drive-pull">Pull notebooks</button><button class="primary" id="drive-push">Push notebooks</button></footer></section>
   </dialog>
   <dialog id="account-dialog">
-    <div class="dialog-header"><h2>ChatGPT plan</h2><button type="button" data-close aria-label="Close account">×</button></div>
+    <div class="dialog-header"><h2>AI connections</h2><button type="button" data-close aria-label="Close account">×</button></div>
+    <section class="settings-section"><h3>ChatGPT plan</h3>
     <p id="account-status"></p>
-    <p class="muted">AI requests use an eligible ChatGPT plan and send excerpts from the sources you select. Files and credentials are stored on this computer.</p>
+    <p class="muted">AI requests use an eligible ChatGPT plan and send excerpts from the sources you select. Credentials are stored on the Docker host.</p>
     <div id="accounts"></div>
-    <footer><a href="https://chatgpt.com/#settings/Usage" target="_blank" rel="noreferrer">Manage usage</a><button id="connect" class="primary">Continue with ChatGPT</button></footer>
+    <footer><a href="https://chatgpt.com/#settings/Usage" target="_blank" rel="noreferrer">Manage usage</a><button id="connect" class="primary">Continue with ChatGPT</button></footer></section>
+    <section class="settings-section"><h3>Claude and Gemini</h3>
+      <p>API usage is billed or metered by the selected provider. Each provider applies its own data controls to the material you send.</p>
+      <div id="api-connections"></div>
+      <form id="provider-form">
+        <label for="provider">Provider</label>
+        <select id="provider"><option value="claude">Claude</option><option value="gemini">Gemini</option></select>
+        <p id="provider-help" class="muted"></p>
+        <label for="provider-model">Model ID from your provider console</label>
+        <input id="provider-model" required maxlength="100" spellcheck="false">
+        <label for="provider-key">API key</label>
+        <input id="provider-key" type="password" required maxlength="512" autocomplete="off">
+        <footer><button class="primary">Verify and save</button></footer>
+      </form><p id="provider-status" role="status"></p>
+    </section>
   </dialog>
 </body>
 </html>

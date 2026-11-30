@@ -1,0 +1,19 @@
+name: Check Lecture Desk
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --check public/app.js && node --check server.mjs && node --test
+      - run: python3 -m unittest discover -s test -p 'test_*.py'
+      - run: docker compose config --quiet
+      - run: docker compose up --build --wait --wait-timeout 120
+      - run: curl --fail http://127.0.0.1:4321/health
+      - if: always()
+        run: docker compose down -v

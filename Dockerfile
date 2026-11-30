@@ -8,7 +8,7 @@ RUN apt-get update \
     && install -d -o node -g node -m 0700 /var/lib/lecture-desk
 
 WORKDIR /app
-COPY --chown=node:node auth.mjs drive_sync.py extract.py server.mjs study.mjs ./
+COPY --chown=node:node auth.mjs drive_sync.py extract.py server.mjs study.mjs portable.py providers.mjs ./
 COPY --chown=node:node public/ ./public/
 
 ENV LECTURE_DESK_BIND=0.0.0.0 \

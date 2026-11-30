@@ -1,69 +1,73 @@
 # Lecture Desk
 
-A personal notebook for lecture recordings, transcripts, notes, and slides. Keep sources grouped by course or topic, play recordings in the browser, and generate source-cited answers, study guides, practice quizzes, and flashcards.
+A personal, Docker-hosted study notebook. Keep recordings, transcripts, slides, notes and interactive study materials together. Each person should run their own instance and connect their own AI accounts. The instance has one shared workspace.
 
-## Run with Docker
+## Start locally
 
-Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) or Docker Engine 28 or later with the Compose plugin. From the cloned repository, run:
+Install Docker Desktop or Docker Engine 28+ with Compose. From this repository:
 
 ```sh
 docker compose up -d --build
 ```
 
-Open [http://127.0.0.1:4321](http://127.0.0.1:4321). The container includes Node.js, PDF and Office text extraction, and faster-whisper. The first transcription downloads the Whisper model. The `lecture-data` volume keeps your notebooks, original files, ChatGPT credentials, and model cache across container rebuilds. `docker compose down` stops the app and keeps the volume. Adding `--volumes` deletes that stored data.
+Open **http://127.0.0.1:4321**. Create a notebook for a course, then use **Add files** or **Add note**. The container includes Node, Poppler, Office text extraction, ffmpeg, rclone and faster-whisper. No local Node or Python installation is needed.
 
-### Run on a private server
+Select a recording and choose **Transcribe locally**. The first transcription downloads the Whisper model. After that, English transcription runs on the host CPU. The status banner stays visible when the source dialog is closed. Files up to 100 MiB each are supported. Scanned pages need a text or OCR copy for AI study.
 
-Use the same Compose command on your own server. Compose publishes port 4321 on the Docker host's loopback address. For private access from another computer, open an SSH tunnel:
+## Study and AI connections
 
-```sh
-ssh -N -L 127.0.0.1:4321:127.0.0.1:4321 ubuntu@YOUR_SERVER
+Check the sources you want to study. Open **AI connections** to configure a provider, then select its model in **Study**. Adding files, writing study materials manually, reviewing cards and scoring multiple-choice quizzes work without a provider.
+
+| Connection | Setup | Usage |
+| --- | --- | --- |
+| ChatGPT | Continue with ChatGPT and allow plan usage | Eligible requests use your connected ChatGPT allowance |
+| Claude | Enter a workspace API key and a Messages-compatible model ID available in Claude Console | Anthropic API billing |
+| Gemini | Enter a Gemini Developer API key and a text-generation model ID from Google AI Studio, without the `models/` prefix | Your Google API project's tier and quota |
+
+**Verify and save** checks model access without generating text. Keys stay on the Docker host, where the app stores them in a restricted-permission file. Anyone with access to the Docker volume can read them. Disconnect removes the locally saved key. Revoke it in the provider console to disable it everywhere.
+
+AI questions and generation send excerpts from selected sources. Follow-up questions can also send recent notebook exchanges, including answers from an earlier provider. Written-answer grading sends the question, grading rubric and your response only when you choose **Grade with AI**. A provider failure returns an error and leaves the provider selection in your hands.
+
+Each provider has its own data controls. Check the applicable terms before using private class material, particularly with free-tier Gemini. [OpenAI data controls](https://help.openai.com/en/articles/7730893-data-controls-in-chatgpt) · [Anthropic data use](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) · [Google API terms](https://ai.google.dev/gemini-api/terms)
+
+## Backups and syncing
+
+Open **Sync & backups**. All three options include notebooks, source files, transcripts, study folders, quizzes, flashcards and study guides. Keep downloaded copies private. These files contain readable class material. Credentials and downloaded model caches stay on the host.
+
+| Option | When to use it | How it behaves |
+| --- | --- | --- |
+| Portable ZIP | Backup, USB transfer, or a one-off move | Download to any folder. Import adds independent notebook copies. Existing notebooks are preserved. |
+| Google Drive | Moving between devices using the same Google account | Connect in the browser on each host. Push from the first device. Pull before editing on the next one. |
+| Shared folder | NAS, Syncthing, Dropbox or OneDrive desktop folder | Mount a dedicated directory. Use the same Push/Pull workflow with **Shared folder** selected. |
+
+Portable backups support up to 4 GiB per archive, 32 MiB of metadata and 100 MiB per attachment. Import verifies attachments before publishing the notebook copies. Allow disk space for the uploaded ZIP and its expanded contents. Exports retain the files present on the exporting device. Quiz practice attempts last for the current practice session.
+
+For shared-folder sync, put this in a local `.env` file next to `compose.yaml` and use an existing directory writable by the container's `node` user (UID 1000 on Linux):
+
+```dotenv
+LECTURE_DESK_SYNC_FOLDER="/absolute/path/to/Lecture Desk Sync"
 ```
 
-Keep the SSH connection open and browse to [http://127.0.0.1:4321](http://127.0.0.1:4321). Leave port 4321 closed in the cloud firewall. Use a server you control and follow OpenAI's [self-hosted sign-in guidance](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms) for ChatGPT plan credentials. To use the app through a different hostname, its host and origin checks would need to support that address.
-
-## Run directly with Node.js
-
-Install [Node.js 22 or later](https://nodejs.org/), open a terminal in this folder, and run:
+On Windows with Docker Desktop, use a path such as `C:/Users/you/OneDrive/Lecture Desk Sync`. Start or update the app with the same Compose files each time:
 
 ```sh
-npm start
+docker compose -f compose.yaml -f compose.folder.yaml up -d --build
 ```
 
-Open [http://127.0.0.1:4321](http://127.0.0.1:4321). No Node packages need to be installed. Run a single server per data folder.
+Use one writer at a time. After pushing, wait for the desktop sync client to finish on both devices before pulling. Keep the Docker data volume separate from the exchange folder. Push and pull track revisions and stop on diverging edits. Download a ZIP before resolving a conflict. Compression optionally makes smaller mono Opus copies for sync. Keep a backup of your originals. Old attachment blobs can remain in the destination after removal from a notebook.
 
-Select **Connect ChatGPT**, then **Continue with ChatGPT**, and allow ChatGPT plan usage. Lecture Desk uses OpenAI's [Sign in with ChatGPT flow for local apps](https://developers.openai.com/siwc/token-sharing-open-source). Eligible requests consume the signed-in account's ChatGPT allowance. The app has no API-key billing fallback. The sign-in callback uses the browser’s loopback address on port 4321.
+## Private server
 
-## Add lectures
-
-- **Add files** accepts M4A, MP3, WAV, OGG, FLAC, WebM, TXT, Markdown, SRT, VTT, PDF, DOCX, and PPTX up to 100 MiB per file.
-- **Add note** lets you paste a transcript or study notes.
-- **Study** uses the selected sources with available text. The model receives relevant excerpts and, for follow-up questions, recent study exchanges. Answers include numbered source references you can open in the notebook.
-- **PDF extraction** requires Poppler's `pdftotext` on your PATH. Scanned pages and diagrams need a separate text description or OCR copy.
-- **DOCX and PPTX extraction** requires Python 3. The app extracts document and slide text. Original files remain available for viewing.
-
-## Optional local transcription
-
-For English audio, install Python 3.10–3.12 and set up faster-whisper:
+Run the same Compose project on your server. It publishes ports only on loopback. On your computer, open a private SSH tunnel:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install faster-whisper
-LECTURE_DESK_PYTHON="$PWD/.venv/bin/python" npm start
+ssh -N -L 127.0.0.1:4321:127.0.0.1:4321 -L 127.0.0.1:53682:127.0.0.1:53682 user@YOUR_SERVER
 ```
 
-On Windows, use `.venv\Scripts\python.exe` and set `$env:LECTURE_DESK_PYTHON` to that executable's full path in PowerShell. The first transcription downloads the public Whisper model. Once downloaded, transcription runs on your CPU and doesn't use your ChatGPT allowance. Open a recording and select **Transcribe locally** to add a timestamped transcript as a new source.
+Browse to **http://127.0.0.1:4321** while the tunnel is open. Port 53682 handles Google Drive sign-in. The server has no user login or tenant isolation. Keep both ports off public interfaces and use an SSH account you control. Every person with access to the instance can read the notebooks and spend its connected AI allowances. [OpenAI self-hosted sign-in guidance](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms)
 
-## Stored data
+## Updates and recovery
 
-For a direct Node.js install, the ignored `data/` directory contains your notebooks, original files, study answers, and protected ChatGPT credentials. Back up your files locally, and keep that directory out of Git. Set `LECTURE_DESK_DATA` to use a different local data path and `PORT` to use a different loopback port. Only the code belongs in the GitHub repository.
+Download a backup, then run `git pull --ff-only` and repeat your Compose startup command. Check `docker compose ps` for health and `docker compose logs --tail=100 lecture-desk` for errors. `docker compose down` preserves the named volume. The `--volumes` option deletes it. Keep the same project directory or Compose project name when upgrading so Docker reuses the existing volume.
 
-Run `npm test` to check the local notebook API and sample streamed AI responses.
-
-## Google Drive sync
-
-In Docker, select **Google Drive sync → Connect Google Drive → Open Google sign-in**. Approve access and return to the app. Wait for **Google Drive connected**. Repeat once on each computer using the same Google account. Compose reserves host loopback port 53682 for the browser callback. Existing connections still work. For a direct install, run `rclone config` and create a Google Drive remote named `lecture` with the `drive.file` scope.
-
-In Lecture Desk, open **Google Drive sync**. Push from the device holding your notebooks first. Pull on the next device before editing and push again before switching. Use one writer at a time. Diverging local edits require manual recovery. Drive holds one current notebook snapshot and content-addressed attachments in the Lecture Desk folder. Removing a source from the notebook drops it from the next snapshot; older attachment blobs may remain in Drive.
-
-Select **Compress recordings for upload** to create smaller mono Opus copies when beneficial. Local originals are preserved. A new device downloads the compressed version if that is what you pushed. Uncheck compression and push from the original device to upload full-quality audio. The first sync may take time with many recordings. Google and ChatGPT credentials stay on each host. For a direct install, install rclone and ffmpeg separately and configure the same remote.
+To move to another host, start the new instance, import your ZIP and reconnect your desired AI and sync providers. Verify notebooks, a recording and a saved quiz before retiring the original.
