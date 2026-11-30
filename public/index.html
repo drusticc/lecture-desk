@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lecture Desk</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">LD</span>Lecture Desk</a>
+    <div class="nav-heading"><span>Notebooks</span><button id="new-notebook" aria-label="New notebook" title="New notebook">+</button></div>
+    <nav id="notebooks" aria-label="Notebooks"></nav>
+    <button id="account-button" class="account">Connect ChatGPT</button>
+  </aside>
+  <main>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="welcome" class="welcome" hidden>
+      <h1>Your lecture notebook</h1>
+      <p>Keep class recordings, transcripts, slides, and notes together. Ask questions or generate study material from the sources you select.</p>
+      <button id="create-first" class="primary">Create a notebook</button>
+    </section>
+    <section id="workspace" hidden>
+      <header class="workspace-header">
+        <div><h1 id="notebook-name"></h1><p id="subtitle"></p></div>
+        <button id="add-files" class="primary">Add files</button>
+        <input id="files" type="file" multiple accept=".txt,.md,.srt,.vtt,.pdf,.pptx,.docx,.m4a,.mp3,.wav,.ogg,.flac,.webm" hidden>
+      </header>
+      <div class="workspace-grid">
+        <section class="panel">
+          <header class="panel-header"><h2>Sources</h2><button id="add-note">Add note</button></header>
+          <p id="source-empty" class="muted empty">Add a recording, transcript, slide deck, or note to get started.</p>
+          <ul id="sources"></ul>
+        </section>
+        <section class="panel study">
+          <header class="panel-header"><h2>Study</h2><select id="model" aria-label="ChatGPT model" hidden></select></header>
+          <div class="study-actions">
+            <button data-mode="summary">Study guide</button>
+            <button data-mode="quiz">Practice quiz</button>
+            <button data-mode="flashcards">Flashcards</button>
+          </div>
+          <p id="study-empty" class="muted empty">Select sources and ask a question about your lecture.</p>
+          <div id="entries" aria-live="polite"></div>
+          <form id="question-form">
+            <label for="question" class="sr-only">Question about your sources</label>
+            <textarea id="question" rows="2" maxlength="2000" placeholder="Ask about the selected sources…" required></textarea>
+            <button class="primary" id="ask" type="submit">Ask</button>
+          </form>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="notebook-dialog">
+    <form id="notebook-form">
+      <h2>New notebook</h2>
+      <label for="name">Notebook name</label>
+      <input id="name" placeholder="e.g. COSC 286 — Graphs" maxlength="120" required>
+      <footer><button type="button" data-close>Cancel</button><button class="primary">Create</button></footer>
+    </form>
+  </dialog>
+  <dialog id="note-dialog">
+    <form id="note-form">
+      <h2>Add a note or transcript</h2>
+      <label for="note-name">Title</label>
+      <input id="note-name" maxlength="255" required>
+      <label for="note-text">Text</label>
+      <textarea id="note-text" rows="9" maxlength="350000" required></textarea>
+      <footer><button type="button" data-close>Cancel</button><button class="primary">Add source</button></footer>
+    </form>
+  </dialog>
+  <dialog id="source-dialog">
+    <div class="dialog-header"><h2 id="source-name"></h2><button type="button" data-close aria-label="Close source">×</button></div>
+    <div id="source-preview"></div>
+    <footer id="source-actions"></footer>
+  </dialog>
+  <dialog id="account-dialog">
+    <div class="dialog-header"><h2>ChatGPT plan</h2><button type="button" data-close aria-label="Close account">×</button></div>
+    <p id="account-status"></p>
+    <p class="muted">AI requests use an eligible ChatGPT plan and send excerpts from the sources you select. Files and credentials are stored on this computer.</p>
+    <div id="accounts"></div>
+    <footer><a href="https://chatgpt.com/#settings/Usage" target="_blank" rel="noreferrer">Manage usage</a><button id="connect" class="primary">Continue with ChatGPT</button></footer>
+  </dialog>
+</body>
+</html>
