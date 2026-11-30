@@ -26,7 +26,7 @@ Check the sources you want to study. Open **AI connections** to configure a prov
 
 **Verify and save** checks model access without generating text. Keys stay on the Docker host, where the app stores them in a restricted-permission file. Anyone with access to the Docker volume can read them. Disconnect removes the locally saved key. Revoke it in the provider console to disable it everywhere.
 
-AI questions and generation send excerpts from selected sources. Follow-up questions can also send recent notebook exchanges, including answers from an earlier provider. Written-answer grading sends the question, grading rubric and your response only when you choose **Grade with AI**. A provider failure returns an error and leaves the provider selection in your hands.
+AI questions and generation send excerpts from selected sources. Follow-up questions can also send recent exchanges from the same provider when their referenced sources are still selected. Written-answer grading sends the question, grading rubric and your response only when you choose **Grade with AI**. A provider failure returns an error and leaves the provider selection in your hands.
 
 Each provider has its own data controls. Check the applicable terms before using private class material, particularly with free-tier Gemini. [OpenAI data controls](https://help.openai.com/en/articles/7730893-data-controls-in-chatgpt) · [Anthropic data use](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) · [Google API terms](https://ai.google.dev/gemini-api/terms)
 

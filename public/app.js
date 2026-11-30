@@ -642,6 +642,9 @@ monitorJobs()
 
 $('source-filter').oninput = render
 function providerHelp() {
+  const gemini = $('provider').value === 'gemini'
+  $('provider-console').textContent = gemini ? 'Open Google AI Studio' : 'Open Claude Console'
+  $('provider-console').href = gemini ? 'https://aistudio.google.com/apikey' : 'https://platform.claude.com/settings/keys'
   $('provider-help').textContent = $('provider').value === 'gemini'
     ? 'Use a Gemini Developer API key. Google may use free-tier inputs to improve its products. Check the terms for your project before sending class content.'
     : 'Use a workspace API key from the Claude Console. API billing is separate from a Claude subscription.'

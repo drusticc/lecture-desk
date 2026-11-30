@@ -56,6 +56,7 @@ def write_archive(data, filename):
                     manifest["sha256"][sid] = hashlib.file_digest(original, "sha256").hexdigest()
                 archive.write(path, "files/" + sid, compress_type=zipfile.ZIP_STORED)
         metadata = json.dumps(manifest, ensure_ascii=False).encode()
+        require(len(manifest["sha256"]) < 50000)
         require(len(metadata) <= MAX_METADATA and total + len(metadata) <= MAX_TOTAL)
         archive.writestr("manifest.json", metadata)
     require(Path(filename).stat().st_size <= MAX_TOTAL)
@@ -65,6 +66,9 @@ def copy_entry(entry, ids):
     mode = entry["mode"]
     require(mode in ("question", "quiz", "flashcards", "summary"))
     result = {"id": str(uuid.uuid4()), "mode": mode, "question": string(entry["question"], 4000), "references": []}
+    if "provider" in entry:
+        require(entry["provider"] in ("chatgpt", "claude", "gemini"))
+        result["provider"] = entry["provider"]
     for sid, name in entry["references"]:
         result["references"].append([ids.get(identifier(sid), sid), string(name, 1024)])
     for key, limit in (("folder", 100), ("title", 140), ("answer", 1000000)):
