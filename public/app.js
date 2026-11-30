@@ -297,3 +297,26 @@ try {
 } catch (error) {
   notice(error.message)
 }
+
+$('drive-button').onclick = () => $('drive-dialog').showModal()
+for (const action of ['push', 'pull']) {
+  $('drive-' + action).onclick = async () => {
+    const status = $('drive-status')
+    $('drive-push').disabled = $('drive-pull').disabled = true
+    status.textContent = 'Syncing…'
+    try {
+      const result = await request('/api/drive', { method: 'POST', body: {
+        action, compress: $('drive-compress').checked
+      } })
+      if (action === 'pull') {
+        selected.clear()
+        await refresh(notebookId)
+      }
+      status.textContent = result.message
+    } catch (error) {
+      status.textContent = error.message
+    } finally {
+      $('drive-push').disabled = $('drive-pull').disabled = false
+    }
+  }
+}

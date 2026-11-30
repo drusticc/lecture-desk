@@ -59,3 +59,17 @@ On Windows, use `.venv\Scripts\python.exe` and set `$env:LECTURE_DESK_PYTHON` to
 For a direct Node.js install, the ignored `data/` directory contains your notebooks, original files, study answers, and protected ChatGPT credentials. Back up your files locally, and keep that directory out of Git. Set `LECTURE_DESK_DATA` to use a different local data path and `PORT` to use a different loopback port. Only the code belongs in the GitHub repository.
 
 Run `npm test` to check the local notebook API and sample streamed AI responses.
+
+## Google Drive sync
+
+On each Docker host, connect the same Google account once. From the repository run:
+
+```sh
+docker compose exec lecture-desk rclone config
+```
+
+Create a new remote named **lecture**, select **Google Drive**, leave the client ID and secret blank to use rclone's client, and choose the **drive.file** scope (files created by this app). Skip advanced configuration. For a container, choose **No** when asked whether to use a browser automatically. Follow rclone's printed authorization command on a computer with a browser and rclone installed, then paste its result into the waiting terminal. Select your personal Drive and save the remote. [Headless authorization guide](https://rclone.org/remote_setup/).
+
+In Lecture Desk, open **Google Drive sync**. Push from the device holding your notebooks first. Pull on the next device before editing and push again before switching. Use one writer at a time. Diverging local edits require manual recovery. Drive holds one current notebook snapshot and content-addressed attachments in the Lecture Desk folder. Removing a source from the notebook drops it from the next snapshot; older attachment blobs may remain in Drive.
+
+Select **Compress recordings for upload** to create smaller mono Opus copies when beneficial. Local originals are preserved. A new device downloads the compressed version if that is what you pushed. Uncheck compression and push from the original device to upload full-quality audio. The first sync may take time with many recordings. Google and ChatGPT credentials stay on each host. For a direct install, install rclone and ffmpeg separately and configure the same remote.

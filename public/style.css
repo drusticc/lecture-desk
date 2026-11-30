@@ -81,3 +81,5 @@ audio { width: 100%; }
   .account { align-self: start; }
   main { padding: 20px 13px; }
 }
+
+#drive-compress { width: auto; }

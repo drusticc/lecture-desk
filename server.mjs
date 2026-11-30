@@ -150,7 +150,7 @@ async function serveFile(req, res, source) {
     res.end(source.text)
     return
   }
-  const path = join(files, source.id)
+  const path = join(files, source.localBlob ?? source.id)
   const { size } = statSync(path)
   const headers = { 'Content-Type': source.mime, 'Accept-Ranges': 'bytes',
     'Content-Disposition': (source.mime.startsWith('audio/') || source.mime === 'application/pdf' ? 'inline' : 'attachment') +
@@ -177,7 +177,7 @@ async function transcribe(notebookId, source) {
   if (transcriptionJobs.size) throw problem(409, 'A recording is already being transcribed.')
   transcriptionJobs.add(source.id)
   try {
-    const { stdout } = await run(python(), [join(root, 'extract.py'), 'audio', join(files, source.id)], {
+    const { stdout } = await run(python(), [join(root, 'extract.py'), 'audio', join(files, source.localBlob ?? source.id)], {
       timeout: 1000 * 60 * 60 * 2, maxBuffer: 4_000_000, encoding: 'utf8', windowsHide: true
     })
     const text = stdout.trim()
@@ -272,6 +272,9 @@ const staticFiles = new Map([
   ['/style.css', ['style.css', 'text/css; charset=utf-8']]
 ])
 
+let activeWrites = 0
+let syncing = false
+
 async function route(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -285,6 +288,21 @@ async function route(req, res) {
   if (method !== 'GET' && (req.headers.origin !== origin || req.headers['x-lecture-desk'] !== csrf)) {
     throw problem(403, 'Reload the app and try again.')
   }
+  if (method === 'POST' && url.pathname === '/api/drive') {
+    if (syncing || activeWrites > 1) throw problem(409, 'Wait for other changes to finish before syncing.')
+    syncing = true
+    try {
+      const { action, compress } = await body(req)
+      if (!['pull', 'push'].includes(action)) throw problem(400, 'Unknown sync action.')
+      const result = await run(python(), [join(root, 'drive_sync.py'), data, action, String(compress === true)])
+      return json(res, { message: result.stdout.trim() })
+    } catch (error) {
+      throw problem(error.status || 409, error.stderr?.trim().slice(-500) || error.message)
+    } finally {
+      syncing = false
+    }
+  }
+  if (method !== 'GET' && syncing) throw problem(409, 'Wait for Drive sync to finish.')
   if (method === 'GET' && staticFiles.has(url.pathname)) {
     const [name, type] = staticFiles.get(url.pathname)
     res.writeHead(200, { 'Content-Type': type })
@@ -363,7 +381,7 @@ async function route(req, res) {
       if (transcriptionJobs.has(source.id)) throw problem(409, 'Wait for transcription to finish.')
       notebook.sources = notebook.sources.filter(item => item.id !== sourceId)
       save(notebooks)
-      if (source.file) await unlink(join(files, source.id)).catch(() => {})
+      if (source.file) await unlink(join(files, source.localBlob ?? source.id)).catch(() => {})
       return json(res, { removed: true })
     }
   }
@@ -371,7 +389,9 @@ async function route(req, res) {
 }
 
 createServer((req, res) => {
-  route(req, res).catch(error => {
+  const writes = req.method !== 'GET'
+  if (writes) activeWrites++
+  route(req, res).finally(() => { if (writes) activeWrites-- }).catch(error => {
     if (res.headersSent || res.destroyed) return res.destroy()
     if (!error.status) console.warn('Lecture Desk:', error.message)
     json(res, { error: error.status ? error.message : 'Could not complete the request. Check the server output.' }, error.status || 500)

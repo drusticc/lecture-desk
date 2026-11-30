@@ -12,6 +12,7 @@
     <a class="brand" href="/"><span class="mark" aria-hidden="true">LD</span>Lecture Desk</a>
     <div class="nav-heading"><span>Notebooks</span><button id="new-notebook" aria-label="New notebook" title="New notebook">+</button></div>
     <nav id="notebooks" aria-label="Notebooks"></nav>
+    <button id="drive-button">Google Drive sync</button>
     <button id="account-button" class="account">Connect ChatGPT</button>
   </aside>
   <main>
@@ -74,6 +75,14 @@
     <div class="dialog-header"><h2 id="source-name"></h2><button type="button" data-close aria-label="Close source">×</button></div>
     <div id="source-preview"></div>
     <footer id="source-actions"></footer>
+  </dialog>
+  <dialog id="drive-dialog">
+    <div class="dialog-header"><h2>Google Drive sync</h2><button data-close aria-label="Close sync">×</button></div>
+    <p>Pull before editing on a different device. Push when you finish.</p>
+    <p><a href="https://github.com/drusticc/lecture-desk#google-drive-sync" target="_blank" rel="noreferrer">Connect Google Drive on this device</a></p>
+    <label><input id="drive-compress" type="checkbox"> Compress recordings for upload (32 kbps mono)</label>
+    <p id="drive-status" role="status"></p>
+    <footer><button id="drive-pull">Pull from Drive</button><button class="primary" id="drive-push">Push to Drive</button></footer>
   </dialog>
   <dialog id="account-dialog">
     <div class="dialog-header"><h2>ChatGPT plan</h2><button type="button" data-close aria-label="Close account">×</button></div>
